@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>오픈이노베이션 스타트업 매칭 시스템</title>
+
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+  <!-- SheetJS (Excel export) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <style>
+    :root {
+      --indigo: #4f46e5;
+      --indigo-dark: #3730a3;
+      --indigo-light: #ede9fe;
+      --cyan: #06b6d4;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Navbar ── */
+    .navbar {
+      background: linear-gradient(135deg, var(--indigo), var(--cyan));
+      padding: 0.9rem 0;
+      box-shadow: 0 2px 12px rgba(79,70,229,.25);
+    }
+    .navbar-brand { font-size: 1.3rem; font-weight: 800; color: #fff !important; }
+    .navbar-sub   { font-size: 0.8rem; color: rgba(255,255,255,.7); }
+
+    /* ── Cards ── */
+    .step-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.6rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 1px 4px rgba(0,0,0,.06);
+      transition: box-shadow .2s;
+    }
+    .step-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.09); }
+
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      margin-bottom: 1.1rem;
+    }
+    .step-badge {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      background: var(--indigo);
+      color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: .85rem; flex-shrink: 0;
+    }
+    .step-badge.done { background: var(--green); }
+    .step-title { font-size: 1.05rem; font-weight: 700; margin: 0; }
+
+    /* ── Buttons ── */
+    .btn-indigo {
+      background: var(--indigo); color: #fff; border: none;
+      padding: .55rem 1.4rem; border-radius: 8px; font-weight: 600;
+      transition: background .2s, transform .15s, box-shadow .15s;
+    }
+    .btn-indigo:hover {
+      background: var(--indigo-dark); color: #fff;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 14px rgba(79,70,229,.35);
+    }
+    .btn-indigo:disabled { opacity: .6; transform: none; box-shadow: none; }
+
+    .btn-green {
+      background: var(--green); color: #fff; border: none;
+      padding: .55rem 1.4rem; border-radius: 8px; font-weight: 600;
+      transition: background .2s, transform .15s;
+    }
+    .btn-green:hover { background: #059669; color: #fff; transform: translateY(-1px); }
+    .btn-green:disabled { opacity: .5; transform: none; }
+
+    /* ── Form ── */
+    .form-control, .form-select {
+      border-radius: 8px;
+      border-color: var(--border);
+      padding: .55rem .9rem;
+      font-size: .9rem;
+    }
+    .form-control:focus, .form-select:focus {
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 3px rgba(79,70,229,.12);
+    }
+    .form-label { font-weight: 600; font-size: .875rem; margin-bottom: .35rem; }
+
+    /* ── Info banner ── */
+    .info-banner {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      color: #1e40af;
+      padding: .65rem 1rem;
+      font-size: .82rem;
+      margin-top: .9rem;
+    }
+
+    /* ── Tag ── */
+    .tag {
+      display: inline-block;
+      background: var(--indigo-light);
+      color: var(--indigo);
+      padding: .15rem .55rem;
+      border-radius: 20px;
+      font-size: .73rem;
+      font-weight: 600;
+    }
+    .tag-green { background: #d1fae5; color: #065f46; }
+    .tag-amber { background: #fef3c7; color: #92400e; }
+    .tag-red   { background: #fee2e2; color: #991b1b; }
+
+    /* ── Loading overlay ── */
+    #loadingOverlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(255,255,255,.88);
+      z-index: 9999;
+      justify-content: center; align-items: center; flex-direction: column;
+      backdrop-filter: blur(2px);
+    }
+    #loadingOverlay.active { display: flex; }
+
+    .spinner-ring {
+      width: 56px; height: 56px;
+      border: 5px solid var(--border);
+      border-top-color: var(--indigo);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Progress steps bar ── */
+    .progress-bar-steps {
+      display: flex;
+      gap: 0;
+      margin-bottom: 2rem;
+    }
+    .pb-step {
+      flex: 1;
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      margin: 0 3px;
+      transition: background .4s;
+    }
+    .pb-step.active   { background: var(--indigo); }
+    .pb-step.complete { background: var(--green); }
+
+    /* ── Table ── */
+    .results-table-wrap { border-radius: 10px; overflow: hidden; }
+    .results-table thead th {
+      background: var(--indigo);
+      color: #fff;
+      font-weight: 700;
+      font-size: .8rem;
+      padding: .7rem 1rem;
+      white-space: nowrap;
+    }
+    .results-table tbody td {
+      padding: .7rem 1rem;
+      vertical-align: middle;
+      font-size: .82rem;
+      border-color: var(--border);
+    }
+    .results-table tbody tr:hover { background: #f8f7ff; }
+
+    .company-link {
+      color: var(--indigo);
+      text-decoration: none;
+      font-size: .8rem;
+      word-break: break-all;
+    }
+    .company-link:hover { text-decoration: underline; }
+
+    .score-bar-wrap {
+      display: flex; align-items: center; gap: 6px; min-width: 80px;
+    }
+    .score-bar {
+      height: 6px; border-radius: 3px; flex: 1; background: var(--border);
+    }
+    .score-bar-fill {
+      height: 100%; border-radius: 3px;
+      transition: width .5s ease;
+    }
+
+    /* ── Section visibility ── */
+    .hidden { display: none !important; }
+
+    /* ── Responsive ── */
+    @media (max-width: 576px) {
+      .step-card { padding: 1.1rem; }
+      .navbar-brand { font-size: 1.1rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div id="loadingOverlay">
+  <div class="spinner-ring mb-3"></div>
+  <p id="loadingMsg" class="text-muted fw-semibold mb-1">처리 중...</p>
+  <p id="loadingSubMsg" class="text-muted" style="font-size:.8rem;"></p>
+</div>
+
+<!-- Navbar -->
+<nav class="navbar">
+  <div class="container d-flex justify-content-between align-items-center">
+    <span class="navbar-brand">
+      <i class="bi bi-rocket-takeoff-fill me-2"></i>오픈이노베이션 스타트업 매칭
+    </span>
+    <span class="navbar-sub d-none d-md-inline">Open Innovation Startup Matcher</span>
+  </div>
+</nav>
+
+<div class="container py-4" style="max-width:900px;">
+
+  <!-- Progress bar -->
+  <div class="progress-bar-steps">
+    <div class="pb-step active"  id="pb1"></div>
+    <div class="pb-step"         id="pb2"></div>
+    <div class="pb-step"         id="pb3"></div>
+    <div class="pb-step"         id="pb4"></div>
+  </div>
+
+  <!-- ══════════════════════════════════════
+       STEP 1 · URL 입력
+  ══════════════════════════════════════ -->
+  <div class="step-card" id="step1Card">
+    <div class="step-header">
+      <div class="step-badge" id="badge1">1</div>
+      <h2 class="step-title">챌린지 URL 붙여넣기</h2>
+    </div>
+    <p class="text-muted mb-3" style="font-size:.88rem;">
+      오픈이노베이션 챌린지 공고 페이지 URL을 입력하면 제목·내용·분야를 자동으로 추출합니다.
+    </p>
+
+    <div class="d-flex gap-2">
+      <input type="url" class="form-control" id="challengeUrl"
+             placeholder="https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?..."
+             onkeydown="if(event.key==='Enter') fetchChallenge()" />
+      <button class="btn-indigo btn" onclick="fetchChallenge()" id="fetchBtn" style="white-space:nowrap;">
+        <i class="bi bi-cloud-download me-1"></i>분석하기
+      </button>
+    </div>
+
+    <div id="urlError" class="text-danger mt-2 hidden" style="font-size:.82rem;"></div>
+
+    <div class="info-banner">
+      <i class="bi bi-info-circle me-1"></i>
+      K-Startup, 창업진흥원, 각 대기업 오픈이노베이션 플랫폼 링크 지원.
+      파싱이 완벽하지 않을 수 있으니 다음 단계에서 내용을 확인·수정하세요.
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════
+       STEP 2 · 챌린지 정보
+  ══════════════════════════════════════ -->
+  <div class="step-card hidden" id="step2Card">
+    <div class="step-header">
+      <div class="step-badge" id="badge2">2</div>
+      <h2 class="step-title">챌린지 정보 확인 및 수정</h2>
+    </div>
+    <p class="text-muted mb-3" style="font-size:.88rem;">
+      자동 추출된 정보를 확인하고 필요하면 수정하세요. 키워드가 검색 품질에 가장 큰 영향을 줍니다.
+    </p>
+
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label">챌린지 제목 <span class="text-danger">*</span></label>
+        <input type="text" class="form-control" id="fTitle" placeholder="예: 스마트 물류 혁신 스타트업 모집" />
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">분야 / 카테고리</label>
+        <input type="text" class="form-control" id="fField" placeholder="예: AI, 헬스케어, 핀테크" />
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">주관 기관</label>
+        <input type="text" class="form-control" id="fOrg" placeholder="예: 삼성, 롯데, 중소벤처기업부" />
+      </div>
+      <div class="col-12">
+        <label class="form-label">챌린지 내용 요약</label>
+        <textarea class="form-control" id="fContent" rows="4"
+                  placeholder="챌린지 상세 내용, 모집 조건, 요구사항 등"></textarea>
+      </div>
+      <div class="col-12">
+        <label class="form-label">핵심 키워드 <span class="text-danger">*</span>
+          <span class="text-muted fw-normal ms-1" style="font-size:.78rem;">(쉼표로 구분 — 검색에 직접 사용됩니다)</span>
+        </label>
+        <input type="text" class="form-control" id="fKeywords"
+               placeholder="예: 인공지능, 데이터분석, B2B SaaS, 물류최적화" />
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">대상 스타트업 단계</label>
+        <select class="form-select" id="fStage">
+          <option value="">전체</option>
+          <option value="초기 스타트업">초기 (Pre-Seed / Seed)</option>
+          <option value="Series A 스타트업">Series A</option>
+          <option value="Series B 이상 스타트업">Series B 이상</option>
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">검색 지역</label>
+        <select class="form-select" id="fRegion">
+          <option value="국내">국내 스타트업</option>
+          <option value="해외">해외 스타트업</option>
+          <option value="전체">국내 + 해외</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="mt-3 pt-3 border-top d-flex justify-content-end">
+      <button class="btn-indigo btn" onclick="goToStep3()">
+        다음 단계 <i class="bi bi-arrow-right ms-1"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════
+       STEP 3 · 검색 설정
+  ══════════════════════════════════════ -->
+  <div class="step-card hidden" id="step3Card">
+    <div class="step-header">
+      <div class="step-badge" id="badge3">3</div>
+      <h2 class="step-title">검색 설정</h2>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label">검색 엔진</label>
+        <select class="form-select" id="sMethod" onchange="onMethodChange()">
+          <option value="demo">🧪 데모 모드 (샘플 결과)</option>
+          <option value="tavily">🔍 Tavily AI Search (추천 · 무료)</option>
+          <option value="google">🌐 Google Custom Search API</option>
+          <option value="serpapi">🐍 SerpAPI</option>
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">결과 수</label>
+        <select class="form-select" id="sCount">
+          <option value="10">10개</option>
+          <option value="20" selected>20개</option>
+          <option value="30">30개</option>
+          <option value="50">50개</option>
+        </select>
+      </div>
+
+      <!-- API key row (hidden for demo) -->
+      <div class="col-12 hidden" id="apiRow">
+        <div class="row g-2">
+          <div class="col" id="apiKeyCol">
+            <label class="form-label" id="apiKeyLabel">API Key</label>
+            <div class="input-group">
+              <input type="password" class="form-control" id="sApiKey" placeholder="API 키를 입력하세요" />
+              <button class="btn btn-outline-secondary" type="button"
+                      onclick="togglePw('sApiKey', this)" title="보기/숨기기">
+                <i class="bi bi-eye"></i>
+              </button>
+            </div>
+            <div class="form-text" id="apiHelp"></div>
+          </div>
+          <div class="col-md-5 hidden" id="cxCol">
+            <label class="form-label">Search Engine ID (CX)</label>
+            <input type="text" class="form-control" id="sCx" placeholder="Google CSE ID" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Extra query options -->
+      <div class="col-12">
+        <label class="form-label">추가 검색어 (선택)</label>
+        <input type="text" class="form-control" id="sExtra"
+               placeholder="예: 투자유치, CES 수상, 매출 100억, 글로벌 진출" />
+        <div class="form-text">키워드 외에 강조하고 싶은 조건을 입력하세요.</div>
+      </div>
+    </div>
+
+    <div class="mt-3 pt-3 border-top">
+      <button class="btn-indigo btn" onclick="runSearch()" id="searchBtn">
+        <i class="bi bi-search me-2"></i>스타트업 검색 시작
+      </button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════
+       STEP 4 · 결과
+  ══════════════════════════════════════ -->
+  <div class="step-card hidden" id="step4Card">
+    <div class="step-header">
+      <div class="step-badge done" id="badge4">
+        <i class="bi bi-check-lg"></i>
+      </div>
+      <h2 class="step-title">검색 결과</h2>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+      <span id="resultsMeta" class="text-muted" style="font-size:.85rem;"></span>
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary btn-sm" onclick="runSearch()">
+          <i class="bi bi-arrow-clockwise me-1"></i>재검색
+        </button>
+        <button class="btn-green btn btn-sm" onclick="downloadExcel()" id="xlsBtn" disabled>
+          <i class="bi bi-file-earmark-excel-fill me-1"></i>엑셀 다운로드
+        </button>
+      </div>
+    </div>
+
+    <!-- Empty state -->
+    <div id="emptyState" class="text-center py-5 hidden">
+      <i class="bi bi-search fs-1 text-muted"></i>
+      <p class="text-muted mt-2">결과가 없습니다. 키워드를 조정해보세요.</p>
+    </div>
+
+    <!-- Table -->
+    <div class="results-table-wrap hidden" id="tableWrap">
+      <table class="table table-hover mb-0 results-table" id="rTable">
+        <thead>
+          <tr>
+            <th style="width:40px;">#</th>
+            <th>기업명</th>
+            <th>분야</th>
+            <th>설명</th>
+            <th>웹사이트</th>
+            <th>연락처</th>
+            <th style="width:110px;">적합도</th>
+          </tr>
+        </thead>
+        <tbody id="rBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+'use strict';
+
+/* ====================================================
+   State
+==================================================== */
+let gResults = [];   // current search results
+let gStep    = 1;    // current step (1-4)
+
+/* ====================================================
+   Utilities
+==================================================== */
+const $ = id => document.getElementById(id);
+
+function show(id)  { $(id).classList.remove('hidden'); }
+function hide(id)  { $(id).classList.add('hidden'); }
+function val(id)   { return $(id).value.trim(); }
+function setVal(id, v) { $(id).value = v || ''; }
+
+function showLoading(msg, sub = '') {
+  $('loadingMsg').textContent    = msg;
+  $('loadingSubMsg').textContent = sub;
+  $('loadingOverlay').classList.add('active');
+}
+function hideLoading() {
+  $('loadingOverlay').classList.remove('active');
+}
+
+function setError(id, msg) {
+  $(id).textContent = msg;
+  msg ? show(id) : hide(id);
+}
+
+function esc(s) {
+  if (!s) return '';
+  return String(s)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+
+function togglePw(inputId, btn) {
+  const inp = $(inputId);
+  if (inp.type === 'password') {
+    inp.type = 'text';
+    btn.innerHTML = '<i class="bi bi-eye-slash"></i>';
+  } else {
+    inp.type = 'password';
+    btn.innerHTML = '<i class="bi bi-eye"></i>';
+  }
+}
+
+function updateProgress(step) {
+  gStep = step;
+  for (let i = 1; i <= 4; i++) {
+    const el = $('pb' + i);
+    el.classList.remove('active','complete');
+    if (i < step)       el.classList.add('complete');
+    else if (i === step) el.classList.add('active');
+  }
+}
+
+/* ====================================================
+   STEP 1 — Fetch & Parse Challenge URL
+==================================================== */
+const CORS_PROXIES = [
+  url => `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`,
+  url => `https://corsproxy.io/?${encodeURIComponent(url)}`,
+];
+
+async function fetchWithProxy(url) {
+  for (const proxyFn of CORS_PROXIES) {
+    try {
+      const res = await fetch(proxyFn(url), { signal: AbortSignal.timeout(12000) });
+      if (!res.ok) continue;
+      const data = await res.json();
+      // allorigins returns { contents: '...' }
+      // corsproxy returns raw text
+      return data.contents ?? (typeof data === 'string' ? data : null);
+    } catch (e) { /* try next */ }
+  }
+  return null;
+}
+
+async function fetchChallenge() {
+  const url = val('challengeUrl');
+  setError('urlError', '');
+
+  if (!url) { setError('urlError', 'URL을 입력해주세요.'); return; }
+  if (!/^https?:\/\//i.test(url)) {
+    setError('urlError', '올바른 URL을 입력해주세요. (http:// 또는 https:// 로 시작)');
+    return;
+  }
+
+  $('fetchBtn').disabled = true;
+  showLoading('챌린지 페이지 분석 중...', 'CORS 프록시를 통해 페이지를 가져오는 중입니다');
+
+  try {
+    const html = await fetchWithProxy(url);
+    if (html) {
+      const parsed = parseChallengePage(html, url);
+      populateForm(parsed);
+    } else {
+      setError('urlError', '페이지를 가져오지 못했습니다. 아래 양식에 직접 입력해주세요.');
+      populateForm({ title:'', field:'', org:'', content:'', keywords:[] });
+    }
+  } catch (e) {
+    setError('urlError', `오류: ${e.message}. 아래 양식에 직접 입력해주세요.`);
+    populateForm({ title:'', field:'', org:'', content:'', keywords:[] });
+  } finally {
+    hideLoading();
+    $('fetchBtn').disabled = false;
+    show('step2Card');
+    updateProgress(2);
+    $('step2Card').scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+}
+
+/* ── HTML parser ─────────────────────────────────── */
+function parseChallengePage(html, url) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+
+  // Remove noise elements
+  ['script','style','noscript','nav','footer','header','iframe','aside']
+    .forEach(tag => doc.querySelectorAll(tag).forEach(n => n.remove()));
+
+  // Title
+  const title = firstTextOf(doc, [
+    'h1', '.tit', '.title', '[class*="title"]',
+    '[class*="subject"]', '[class*="tit"]', 'h2', 'title'
+  ]) || doc.title || '';
+
+  // Content
+  const content = firstTextOf(doc, [
+    'article', 'main', '.content', '[class*="content"]',
+    '[class*="detail"]', '[class*="notice"]', '[class*="view"]', 'body'
+  ], 3000) || '';
+
+  // Organization from URL
+  let org = '';
+  try {
+    const h = new URL(url).hostname.replace('www.','');
+    const orgMap = {
+      'k-startup.go.kr':'중소벤처기업부 K-Startup',
+      'startup.go.kr':'창업진흥원',
+      'samsung':'삼성', 'lotte':'롯데', 'kt.com':'KT',
+      'sktelecom':'SK텔레콤', 'sk.com':'SK', 'lg.com':'LG',
+      'hyundai':'현대', 'kia':'기아', 'posco':'POSCO',
+      'naver':'네이버', 'kakao':'카카오', 'coupang':'쿠팡',
+      'kotra':'KOTRA', 'kcms':'KDB산업은행',
+    };
+    for (const [key, name] of Object.entries(orgMap)) {
+      if (h.includes(key)) { org = name; break; }
+    }
+    if (!org) org = h;
+  } catch(_) {}
+
+  // Field detection
+  const combined = (title + ' ' + content).toLowerCase();
+  const field = detectField(combined);
+
+  // Keywords
+  const keywords = extractKeywords(title, content);
+
+  return { title: title.slice(0, 100), field, org, content: content.slice(0, 2000), keywords };
+}
+
+function firstTextOf(doc, selectors, maxLen = 200) {
+  for (const sel of selectors) {
+    const el = doc.querySelector(sel);
+    if (el) {
+      const t = el.textContent.replace(/\s+/g,' ').trim();
+      if (t.length > 5) return t.slice(0, maxLen);
+    }
+  }
+  return '';
+}
+
+const FIELD_MAP = {
+  'AI·인공지능':      ['인공지능','ai','머신러닝','딥러닝','llm','생성형','gpt','nlp','자연어'],
+  '헬스케어·바이오':  ['헬스케어','의료','바이오','health','medical','bio','디지털헬스','의약품','임상'],
+  '핀테크·금융':      ['핀테크','금융','fintech','payment','결제','보험','insurtech','신용','투자'],
+  '모빌리티':         ['모빌리티','자율주행','전기차','mobility','ev','교통','자동차','드론','uam'],
+  '에너지·환경':      ['에너지','친환경','탄소','신재생','esg','green','클린테크','수소','태양광','폐기물'],
+  '물류·공급망':      ['물류','배송','공급망','logistics','supply chain','유통','창고','배달'],
+  '제조·스마트팩토리':['제조','스마트팩토리','공장','manufacturing','factory','iot','산업용'],
+  '커머스·리테일':    ['이커머스','리테일','커머스','e-commerce','쇼핑','소비재','유통'],
+  '콘텐츠·미디어':    ['콘텐츠','미디어','엔터','media','content','게임','영상','웹툰'],
+  '농업·식품':        ['농업','식품','agtech','foodtech','푸드','스마트팜','수산','축산'],
+  '교육':             ['에듀테크','교육','edtech','education','학습','이러닝'],
+  '보안·사이버':      ['보안','security','사이버','cybersecurity','인증','암호화'],
+  '부동산·건설':      ['부동산','건설','프롭테크','proptech','인테리어','건축'],
+};
+
+function detectField(text) {
+  let best = '', max = 0;
+  for (const [field, kws] of Object.entries(FIELD_MAP)) {
+    const cnt = kws.filter(k => text.includes(k)).length;
+    if (cnt > max) { max = cnt; best = field; }
+  }
+  return best;
+}
+
+function extractKeywords(title, content) {
+  const stopWords = new Set([
+    '있는','하는','위한','대한','통해','기반','관련','필요','지원','참가','신청',
+    '접수','기간','마감','사업','프로그램','혁신','성장','개발','서비스','기업',
+    '스타트업','공고','모집','선발','지원자','대상','신청서','첨부','파일','문의',
+  ]);
+  const text = title + ' ' + content;
+  const kor = [...(text.match(/[가-힣]{2,6}/g) || [])];
+  const eng = [...(text.match(/[A-Za-z]{3,}/g) || [])];
+  const freq = {};
+  [...kor, ...eng].forEach(w => {
+    const lw = w.toLowerCase();
+    if (!stopWords.has(lw)) freq[lw] = (freq[lw] || 0) + 1;
+  });
+  return Object.entries(freq)
+    .filter(([,c]) => c >= 2)
+    .sort(([,a],[,b]) => b - a)
+    .slice(0, 8)
+    .map(([w]) => w);
+}
+
+function populateForm({ title, field, org, content, keywords }) {
+  setVal('fTitle',    title);
+  setVal('fField',    field);
+  setVal('fOrg',      org);
+  setVal('fContent',  content);
+  setVal('fKeywords', keywords.join(', '));
+}
+
+/* ====================================================
+   STEP 2 → STEP 3
+==================================================== */
+function goToStep3() {
+  if (!val('fTitle') && !val('fKeywords')) {
+    alert('최소한 챌린지 제목 또는 키워드를 입력해주세요.');
+    return;
+  }
+  show('step3Card');
+  updateProgress(3);
+  $('step3Card').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+/* ====================================================
+   STEP 3 — Search config UI
+==================================================== */
+const METHOD_CONFIG = {
+  demo:    { showApi:false },
+  tavily:  { showApi:true,  showCx:false, label:'Tavily API Key',
+             help:'<a href="https://tavily.com" target="_blank">tavily.com</a>에서 무료 API 키 발급 (월 1,000회).' },
+  google:  { showApi:true,  showCx:true,  label:'Google API Key',
+             help:'<a href="https://console.cloud.google.com/apis/credentials" target="_blank">Google Cloud</a> → Custom Search JSON API 키 발급 (일 100회 무료).' },
+  serpapi: { showApi:true,  showCx:false, label:'SerpAPI Key',
+             help:'<a href="https://serpapi.com" target="_blank">serpapi.com</a>에서 API 키 발급 (월 100회 무료).' },
+};
+
+function onMethodChange() {
+  const cfg = METHOD_CONFIG[val('sMethod')] || METHOD_CONFIG.demo;
+  cfg.showApi ? show('apiRow') : hide('apiRow');
+  cfg.showCx  ? show('cxCol') : hide('cxCol');
+  if (cfg.label) $('apiKeyLabel').textContent = cfg.label;
+  if (cfg.help)  $('apiHelp').innerHTML = '⚡ ' + cfg.help;
+}
+
+/* ====================================================
+   STEP 3 — Run Search
+==================================================== */
+async function runSearch() {
+  const method   = val('sMethod');
+  const keywords = val('fKeywords');
+  const title    = val('fTitle');
+  const field    = val('fField');
+  const count    = parseInt(val('sCount') || '20');
+
+  if (!keywords && !title) {
+    alert('키워드 또는 챌린지 제목을 입력해주세요.');
+    return;
+  }
+
+  $('searchBtn').disabled = true;
+  showLoading('스타트업 검색 중...', buildQuery(keywords, field, val('fRegion')));
+
+  try {
+    let results;
+    switch (method) {
+      case 'demo':    results = await searchDemo(keywords, field, count); break;
+      case 'tavily':  results = await searchTavily(keywords, field, count); break;
+      case 'google':  results = await searchGoogle(keywords, field, count); break;
+      case 'serpapi': results = await searchSerpAPI(keywords, field, count); break;
+      default:        results = await searchDemo(keywords, field, count);
+    }
+    gResults = results;
+    renderResults(results);
+    show('step4Card');
+    updateProgress(4);
+    $('step4Card').scrollIntoView({ behavior:'smooth', block:'start' });
+  } catch(e) {
+    alert('검색 오류: ' + e.message);
+    console.error(e);
+  } finally {
+    hideLoading();
+    $('searchBtn').disabled = false;
+  }
+}
+
+function buildQuery(keywords, field, region) {
+  const kws = keywords.split(',').map(k => k.trim()).filter(Boolean).slice(0,4).join(' ');
+  const extra = val('sExtra');
+  const stage = val('fStage');
+  const isKorean = (region !== '해외');
+  let q = isKorean
+    ? `스타트업 ${field} ${kws} ${stage} ${extra}`.replace(/\s+/g,' ').trim()
+    : `startup ${field} ${kws} ${extra}`.replace(/\s+/g,' ').trim();
+  return q;
+}
+
+/* ── Demo ──────────────────────────────────────── */
+const DEMO_DB = [
+  { name:'에이아이스퀘어',   field:'AI',       desc:'기업 맞춤형 LLM 기반 비즈니스 자동화 플랫폼 개발. GPT-4 파인튜닝 전문.',   url:'https://aisquare.io',         contact:'contact@aisquare.io',      score:97 },
+  { name:'메디플러스솔루션', field:'헬스케어·AI', desc:'의료 영상 AI 분석 및 임상 의사결정 지원 시스템. FDA 510(k) 취득.',        url:'https://mediplus.kr',         contact:'bd@mediplus.kr',           score:92 },
+  { name:'그린이노베이션',   field:'에너지·환경', desc:'태양광 + ESS 최적화 AI 플랫폼. 스마트시티 에너지 관리 솔루션.',            url:'https://greeninno.co.kr',     contact:'-',                        score:88 },
+  { name:'로지스텍',         field:'물류·AI',  desc:'AI 수요예측 기반 물류 최적화 SaaS. 풀필먼트 자동화 전문.',                   url:'https://logistech.co.kr',     contact:'info@logistech.co.kr',     score:85 },
+  { name:'스마트팜테크',     field:'농업·IoT', desc:'IoT 센서 + AI 작물 관리 시스템. 스마트팜 구축 전문 스타트업.',                url:'https://smartfarmtech.kr',    contact:'-',                        score:80 },
+  { name:'페이원',           field:'핀테크',   desc:'중소기업 대상 AI 결제·정산 자동화 솔루션. B2B 핀테크 특화.',                 url:'https://payone.kr',           contact:'-',                        score:76 },
+  { name:'에코솔루션즈',     field:'환경·SaaS', desc:'폐기물 처리 최적화 및 탄소 배출 측정 플랫폼. ESG 리포팅 자동화.',            url:'https://ecosolutions.kr',     contact:'hello@ecosolutions.kr',    score:73 },
+  { name:'헬스온',           field:'디지털헬스', desc:'웨어러블 연동 개인 건강관리 AI 코치. 만성질환 예방 중심.',                   url:'https://healthon.kr',         contact:'-',                        score:70 },
+  { name:'에듀테크랩',       field:'교육·AI',  desc:'AI 맞춤형 직무 교육 플랫폼. 기업 HR 연계 학습 경로 자동 설계.',              url:'https://edutechlab.kr',       contact:'edu@edutechlab.kr',        score:66 },
+  { name:'모빌테크',         field:'모빌리티', desc:'도심 물류 자율주행 로봇 개발. 라스트마일 배송 자동화 솔루션.',                 url:'https://mobiltech.co.kr',     contact:'-',                        score:63 },
+  { name:'시큐어링크',       field:'보안',     desc:'제로트러스트 기반 기업 보안 플랫폼. SaaS 형태로 제공.',                       url:'https://securelink.kr',       contact:'-',                        score:60 },
+  { name:'빌드테크',         field:'건설·AI',  desc:'BIM 기반 AI 건설 공정 자동화 솔루션. 스마트 건설 현장 관리.',                url:'https://buildtech.co.kr',     contact:'info@buildtech.co.kr',     score:57 },
+];
+
+async function searchDemo(keywords, field, count) {
+  await delay(1200);
+  // Simple scoring by keyword overlap
+  const kws = keywords.toLowerCase().split(',').map(k=>k.trim()).filter(Boolean);
+  return DEMO_DB
+    .map(r => {
+      const overlap = kws.filter(k =>
+        (r.field+r.desc+r.name).toLowerCase().includes(k)
+      ).length;
+      return { ...r, score: Math.min(99, r.score + overlap * 3) };
+    })
+    .sort((a,b) => b.score - a.score)
+    .slice(0, count);
+}
+
+/* ── Tavily ────────────────────────────────────── */
+async function searchTavily(keywords, field, count) {
+  const apiKey = val('sApiKey');
+  if (!apiKey) throw new Error('Tavily API Key를 입력해주세요.');
+
+  const q = buildQuery(keywords, field, val('fRegion'));
+  const res = await fetch('https://api.tavily.com/search', {
+    method: 'POST',
+    headers: { 'Content-Type':'application/json' },
+    body: JSON.stringify({
+      api_key: apiKey,
+      query: q,
+      search_depth: 'advanced',
+      max_results: Math.min(count, 20),
+      include_answer: false,
+      include_raw_content: false,
+    }),
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || err.message || `Tavily HTTP ${res.status}`);
+  }
+
+  const data = await res.json();
+  return (data.results || []).map((item, i) => ({
+    name:    guessCompanyName(item.title),
+    field:   field || '-',
+    desc:    (item.content || item.snippet || '').slice(0, 200),
+    url:     item.url,
+    contact: extractContact(item.content || ''),
+    score:   Math.max(30, 95 - i * 4),
+  }));
+}
+
+/* ── Google Custom Search ──────────────────────── */
+async function searchGoogle(keywords, field, count) {
+  const apiKey = val('sApiKey');
+  const cx     = val('sCx');
+  if (!apiKey || !cx) throw new Error('Google API Key와 Search Engine ID(CX)를 입력해주세요.');
+
+  const q = buildQuery(keywords, field, val('fRegion'));
+  const url = `https://www.googleapis.com/customsearch/v1?key=${apiKey}&cx=${cx}&q=${encodeURIComponent(q)}&num=${Math.min(count,10)}&hl=ko`;
+  const res = await fetch(url);
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error?.message || `Google API HTTP ${res.status}`);
+  }
+
+  const data = await res.json();
+  return (data.items || []).map((item, i) => ({
+    name:    guessCompanyName(item.title),
+    field:   field || '-',
+    desc:    (item.snippet || '').slice(0, 200),
+    url:     item.link,
+    contact: extractContact(item.snippet || ''),
+    score:   Math.max(30, 95 - i * 5),
+  }));
+}
+
+/* ── SerpAPI (via CORS proxy) ──────────────────── */
+async function searchSerpAPI(keywords, field, count) {
+  const apiKey = val('sApiKey');
+  if (!apiKey) throw new Error('SerpAPI Key를 입력해주세요.');
+
+  const q = buildQuery(keywords, field, val('fRegion'));
+  const serpUrl = `https://serpapi.com/search.json?api_key=${apiKey}&q=${encodeURIComponent(q)}&num=${Math.min(count,10)}&hl=ko&gl=kr`;
+  const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(serpUrl)}`;
+
+  const res = await fetch(proxyUrl, { signal: AbortSignal.timeout(15000) });
+  const proxy = await res.json();
+  const data  = JSON.parse(proxy.contents || '{}');
+
+  if (data.error) throw new Error(data.error);
+
+  return (data.organic_results || []).map((item, i) => ({
+    name:    guessCompanyName(item.title),
+    field:   field || '-',
+    desc:    (item.snippet || '').slice(0, 200),
+    url:     item.link,
+    contact: extractContact(item.snippet || ''),
+    score:   Math.max(30, 95 - i * 5),
+  }));
+}
+
+/* ── Helpers ────────────────────────────────────── */
+function guessCompanyName(title) {
+  if (!title) return '-';
+  return title.replace(/\s*[-|·]\s*.*$/, '').trim().slice(0, 50) || title.slice(0, 50);
+}
+
+function extractContact(text) {
+  if (!text) return '-';
+  const email = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+  if (email) return email[0];
+  const phone = text.match(/0\d{1,2}[-.\s]\d{3,4}[-.\s]\d{4}/);
+  if (phone) return phone[0];
+  return '-';
+}
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+/* ====================================================
+   STEP 4 — Render Results
+==================================================== */
+function renderResults(results) {
+  const tbody  = $('rBody');
+  const meta   = $('resultsMeta');
+  const xlsBtn = $('xlsBtn');
+
+  tbody.innerHTML = '';
+
+  if (!results?.length) {
+    show('emptyState'); hide('tableWrap');
+    meta.textContent = '결과 없음';
+    xlsBtn.disabled = true;
+    return;
+  }
+
+  hide('emptyState'); show('tableWrap');
+  meta.textContent = `${results.length}개 스타트업 발견 · 검색일시: ${new Date().toLocaleString('ko-KR')}`;
+  xlsBtn.disabled = false;
+
+  results.forEach((r, i) => {
+    const scoreColor = r.score >= 80 ? '#10b981' : r.score >= 60 ? '#f59e0b' : '#ef4444';
+    const fillW = Math.max(10, r.score);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="text-muted">${i+1}</td>
+      <td><strong>${esc(r.name)}</strong></td>
+      <td><span class="tag">${esc(r.field)}</span></td>
+      <td style="max-width:240px;font-size:.8rem;">${esc(r.desc).slice(0,130)}${(r.desc||'').length>130?'…':''}</td>
+      <td>
+        ${r.url && r.url !== '-'
+          ? `<a href="${esc(r.url)}" target="_blank" class="company-link">${esc(r.url).replace(/^https?:\/\//,'').slice(0,40)}</a>`
+          : '-'}
+      </td>
+      <td style="font-size:.8rem;">${esc(r.contact)}</td>
+      <td>
+        <div class="score-bar-wrap">
+          <div class="score-bar">
+            <div class="score-bar-fill" style="width:${fillW}%;background:${scoreColor};"></div>
+          </div>
+          <span style="color:${scoreColor};font-weight:700;font-size:.8rem;">${r.score}%</span>
+        </div>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+/* ====================================================
+   Excel Download
+==================================================== */
+function downloadExcel() {
+  if (!gResults?.length) { alert('다운로드할 결과가 없습니다.'); return; }
+
+  const wb = XLSX.utils.book_new();
+
+  /* Sheet 1 — 챌린지 정보 */
+  const infoRows = [
+    ['항목', '내용'],
+    ['챌린지 제목',   val('fTitle')],
+    ['주관 기관',     val('fOrg')],
+    ['분야',          val('fField')],
+    ['키워드',        val('fKeywords')],
+    ['대상 단계',     val('fStage') || '전체'],
+    ['검색 지역',     val('fRegion')],
+    ['챌린지 URL',    val('challengeUrl')],
+    ['검색 일시',     new Date().toLocaleString('ko-KR')],
+    ['검색 방법',     $('sMethod').options[$('sMethod').selectedIndex].text],
+    ['결과 수',       String(gResults.length)],
+  ];
+  const ws1 = XLSX.utils.aoa_to_sheet(infoRows);
+  ws1['!cols'] = [{ wch:20 }, { wch:60 }];
+  styleHeaderRow(ws1, 0, infoRows[0].length, '3730A3');
+  XLSX.utils.book_append_sheet(wb, ws1, '챌린지 정보');
+
+  /* Sheet 2 — 검색 결과 */
+  const headers = ['순위','기업명','분야','설명','웹사이트','연락처','적합도(%)'];
+  const rows = gResults.map((r, i) => [
+    i+1, r.name, r.field, r.desc, r.url, r.contact, r.score,
+  ]);
+  const ws2 = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  ws2['!cols'] = [
+    { wch:6 }, { wch:22 }, { wch:20 }, { wch:60 }, { wch:35 }, { wch:28 }, { wch:10 },
+  ];
+  styleHeaderRow(ws2, 0, headers.length, '4F46E5');
+  XLSX.utils.book_append_sheet(wb, ws2, '검색 결과');
+
+  const safeTitle = (val('fTitle') || '챌린지').slice(0,20).replace(/[\\/:*?"<>|]/g,'');
+  const dateStr   = new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb, `오픈이노베이션_${safeTitle}_${dateStr}.xlsx`);
+}
+
+function styleHeaderRow(ws, rowIdx, colCount, hexColor) {
+  for (let c = 0; c < colCount; c++) {
+    const addr = XLSX.utils.encode_cell({ r: rowIdx, c });
+    if (!ws[addr]) continue;
+    ws[addr].s = {
+      fill: { patternType:'solid', fgColor:{ rgb: hexColor } },
+      font: { color:{ rgb:'FFFFFF' }, bold:true },
+      alignment: { horizontal:'center', vertical:'center' },
+    };
+  }
+}
+</script>
+</body>
+</html>
