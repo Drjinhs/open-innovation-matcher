@@ -314,7 +314,7 @@
         <input type="text" class="form-control" id="fKeywords"
                placeholder="예: 인공지능, 데이터분석, B2B SaaS, 물류최적화" />
       </div>
-      <div class="col-md-6">
+      <div class="col-md-4">
         <label class="form-label">대상 스타트업 단계</label>
         <select class="form-select" id="fStage">
           <option value="">전체</option>
@@ -323,13 +323,17 @@
           <option value="Series B 이상 스타트업">Series B 이상</option>
         </select>
       </div>
-      <div class="col-md-6">
+      <div class="col-md-4">
         <label class="form-label">검색 지역</label>
         <select class="form-select" id="fRegion">
           <option value="국내">국내 스타트업</option>
           <option value="해외">해외 스타트업</option>
           <option value="전체">국내 + 해외</option>
         </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">모집 마감일 <span class="text-muted fw-normal" style="font-size:.78rem;">(자동 추출)</span></label>
+        <input type="text" class="form-control" id="fDeadline" placeholder="예: 2025.06.30" />
       </div>
     </div>
 
@@ -525,21 +529,30 @@ function updateProgress(step) {
 /* ====================================================
    STEP 1 — Fetch & Parse Challenge URL
 ==================================================== */
+// Each proxy entry: { fetch: url => proxyUrl, parse: response => htmlString }
 const CORS_PROXIES = [
-  url => `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`,
-  url => `https://corsproxy.io/?${encodeURIComponent(url)}`,
+  {
+    fetch: url => `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`,
+    parse: async res => { const d = await res.json(); return d.contents || null; },
+  },
+  {
+    fetch: url => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
+    parse: async res => res.text(),
+  },
+  {
+    fetch: url => `https://corsproxy.io/?${encodeURIComponent(url)}`,
+    parse: async res => res.text(),
+  },
 ];
 
 async function fetchWithProxy(url) {
-  for (const proxyFn of CORS_PROXIES) {
+  for (const proxy of CORS_PROXIES) {
     try {
-      const res = await fetch(proxyFn(url), { signal: AbortSignal.timeout(12000) });
+      const res = await fetch(proxy.fetch(url), { signal: AbortSignal.timeout(14000) });
       if (!res.ok) continue;
-      const data = await res.json();
-      // allorigins returns { contents: '...' }
-      // corsproxy returns raw text
-      return data.contents ?? (typeof data === 'string' ? data : null);
-    } catch (e) { /* try next */ }
+      const html = await proxy.parse(res);
+      if (html && html.length > 200) return html;
+    } catch (e) { /* try next proxy */ }
   }
   return null;
 }
@@ -582,58 +595,166 @@ async function fetchChallenge() {
 function parseChallengePage(html, url) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
 
-  // Remove noise elements
-  ['script','style','noscript','nav','footer','header','iframe','aside']
-    .forEach(tag => doc.querySelectorAll(tag).forEach(n => n.remove()));
+  // 1. Remove noise: scripts, nav, footer, buttons, ads, menus
+  const NOISE_SELECTORS = [
+    'script','style','noscript','nav','footer','header','iframe','aside',
+    '[class*="gnb"]','[class*="lnb"]','[class*="snb"]','[class*="menu"]',
+    '[class*="banner"]','[class*="breadcrumb"]','[class*="pagination"]',
+    '[class*="btn-area"]','[class*="button-wrap"]','[class*="related"]',
+    '[class*="recommend"]','[class*="share"]','[class*="sns"]',
+    '[id*="menu"]','[id*="header"]','[id*="footer"]','[id*="nav"]',
+    '.skip','#skip',
+  ];
+  NOISE_SELECTORS.forEach(sel => {
+    try { doc.querySelectorAll(sel).forEach(n => n.remove()); } catch(_) {}
+  });
 
-  // Title
-  const title = firstTextOf(doc, [
-    'h1', '.tit', '.title', '[class*="title"]',
-    '[class*="subject"]', '[class*="tit"]', 'h2', 'title'
-  ]) || doc.title || '';
+  // 2. Title — meta og:title first, then site-specific selectors, then generic
+  const metaTitle = getMeta(doc, 'og:title') || getMeta(doc, 'twitter:title');
+  const htmlTitle = firstTextOf(doc, [
+    // K-Startup / 창업진흥원 / 벤처24
+    '.biz-title','.notice-tit','.board-tit','.view-tit','.pbanc-tit',
+    '.subject','.post-title','.article-title',
+    // 일반
+    'h1','[class*="title"]:not(html):not(head)',
+    '[class*="subject"]','[class*="tit"]:not(html)',
+    'h2','h3',
+  ], 150);
+  const title = (metaTitle && metaTitle.length > 3 ? metaTitle : htmlTitle) || doc.title || '';
 
-  // Content
-  const content = firstTextOf(doc, [
-    'article', 'main', '.content', '[class*="content"]',
-    '[class*="detail"]', '[class*="notice"]', '[class*="view"]', 'body'
-  ], 3000) || '';
+  // 3. Content — meta description as seed, then find richest text block
+  const metaDesc = getMeta(doc, 'og:description') || getMeta(doc, 'description');
 
-  // Organization from URL
-  let org = '';
-  try {
-    const h = new URL(url).hostname.replace('www.','');
-    const orgMap = {
-      'k-startup.go.kr':'중소벤처기업부 K-Startup',
-      'startup.go.kr':'창업진흥원',
-      'samsung':'삼성', 'lotte':'롯데', 'kt.com':'KT',
-      'sktelecom':'SK텔레콤', 'sk.com':'SK', 'lg.com':'LG',
-      'hyundai':'현대', 'kia':'기아', 'posco':'POSCO',
-      'naver':'네이버', 'kakao':'카카오', 'coupang':'쿠팡',
-      'kotra':'KOTRA', 'kcms':'KDB산업은행',
-    };
-    for (const [key, name] of Object.entries(orgMap)) {
-      if (h.includes(key)) { org = name; break; }
-    }
-    if (!org) org = h;
-  } catch(_) {}
+  // Site-specific content selectors (ordered by specificity)
+  const CONTENT_SELECTORS = [
+    // K-Startup / 창업진흥원
+    '.biz-info','.cont-area','.view-content','.board-view','.notice-view',
+    '.detail-view','.view-area','.board-cont','.view-cont','.pbanc-view',
+    // 일반 공고 / 뉴스
+    'article','[role="main"]','main',
+    '.content','.contents','#content','#contents',
+    '[class*="content"]','[class*="detail"]','[class*="notice"]',
+    '[class*="view"]','[class*="body"]','[class*="post"]',
+    // 마지막 fallback
+    'body',
+  ];
+  let bodyText = firstTextOf(doc, CONTENT_SELECTORS, 4000);
 
-  // Field detection
+  // 4. Also extract table-structured data (many Korean gov sites use tables)
+  const tableText = extractTableText(doc);
+
+  const content = [metaDesc, bodyText, tableText]
+    .filter(Boolean).join(' ')
+    .replace(/\s+/g,' ').trim()
+    .slice(0, 3000);
+
+  // 5. Organization
+  const org = detectOrg(url, doc, content);
+
+  // 6. Field & Keywords
   const combined = (title + ' ' + content).toLowerCase();
-  const field = detectField(combined);
-
-  // Keywords
+  const field    = detectField(combined);
   const keywords = extractKeywords(title, content);
 
-  return { title: title.slice(0, 100), field, org, content: content.slice(0, 2000), keywords };
+  // 7. Deadline (bonus)
+  const deadline = extractDeadline(content);
+
+  return {
+    title:    title.replace(/\s+/g,' ').trim().slice(0, 120),
+    field,
+    org,
+    content:  content.slice(0, 2500),
+    keywords,
+    deadline,
+  };
+}
+
+/* meta tag helper */
+function getMeta(doc, name) {
+  const el = doc.querySelector(
+    `meta[property="${name}"], meta[name="${name}"]`
+  );
+  return el?.getAttribute('content')?.trim() || '';
 }
 
 function firstTextOf(doc, selectors, maxLen = 200) {
   for (const sel of selectors) {
-    const el = doc.querySelector(sel);
-    if (el) {
-      const t = el.textContent.replace(/\s+/g,' ').trim();
-      if (t.length > 5) return t.slice(0, maxLen);
+    try {
+      const el = doc.querySelector(sel);
+      if (el) {
+        const t = el.textContent.replace(/\s+/g,' ').trim();
+        if (t.length > 10) return t.slice(0, maxLen);
+      }
+    } catch(_) {}
+  }
+  return '';
+}
+
+/* Extract text from <table> rows (th: td format) */
+function extractTableText(doc) {
+  const rows = [];
+  doc.querySelectorAll('table tr').forEach(tr => {
+    const cells = [...tr.querySelectorAll('th, td')].map(c => c.textContent.trim());
+    if (cells.length) rows.push(cells.join(': '));
+  });
+  return rows.join(' | ').slice(0, 1500);
+}
+
+/* Org detection: URL patterns + page content */
+function detectOrg(url, doc, content) {
+  const ORG_MAP = {
+    'k-startup.go.kr':      'K-Startup (중소벤처기업부)',
+    'startup.go.kr':        '창업진흥원',
+    'mss.go.kr':            '중소벤처기업부',
+    'smba.go.kr':           '중소기업청',
+    'kotra.or.kr':          'KOTRA',
+    'kibo.or.kr':           '기술보증기금',
+    'kvic.or.kr':           '한국벤처투자',
+    'nts.go.kr':            '국세청',
+    'kcms.or.kr':           'KDB산업은행',
+    'born2global.com':      'Born2Global',
+    'dtck.or.kr':           '디지털전환센터',
+    'nia.or.kr':            '한국지능정보사회진흥원',
+    'nipa.kr':              '정보통신산업진흥원',
+    'zeroonezone.com':      '현대차 ZER01NE',
+    'hyundai.com':          '현대자동차',
+    'samsung':              '삼성',
+    'lotte':                '롯데',
+    'kt.com':               'KT',
+    'sktelecom':            'SK텔레콤',
+    'sk.com':               'SK',
+    'lg.com':               'LG',
+    'posco':                'POSCO',
+    'naver.com':            '네이버',
+    'kakao.com':            '카카오',
+    'coupang.com':          '쿠팡',
+    'lginnotek':            'LG이노텍',
+    'shinhan':              '신한',
+    'kbank':                'K뱅크',
+    'kakaopay':             '카카오페이',
+  };
+  try {
+    const h = new URL(url).hostname.replace('www.','');
+    for (const [key, name] of Object.entries(ORG_MAP)) {
+      if (h.includes(key)) return name;
     }
+    // Try to find org name in page content
+    const m = content.match(/(?:주관|주최|운영)\s*[：:]\s*([^\s,。]{2,20})/);
+    if (m) return m[1];
+    return h;
+  } catch(_) { return ''; }
+}
+
+/* Deadline extraction */
+function extractDeadline(text) {
+  const patterns = [
+    /마감\s*[：:\s]\s*(\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2})/,
+    /접수\s*기간[^:：]*[：:]\s*[^\n~]*~\s*(\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2})/,
+    /(\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2})\s*(?:까지|마감)/,
+  ];
+  for (const p of patterns) {
+    const m = text.match(p);
+    if (m) return m[1];
   }
   return '';
 }
@@ -684,12 +805,13 @@ function extractKeywords(title, content) {
     .map(([w]) => w);
 }
 
-function populateForm({ title, field, org, content, keywords }) {
+function populateForm({ title, field, org, content, keywords, deadline }) {
   setVal('fTitle',    title);
   setVal('fField',    field);
   setVal('fOrg',      org);
   setVal('fContent',  content);
   setVal('fKeywords', keywords.join(', '));
+  setVal('fDeadline', deadline || '');
 }
 
 /* ====================================================
@@ -975,6 +1097,7 @@ function downloadExcel() {
     ['주관 기관',     val('fOrg')],
     ['분야',          val('fField')],
     ['키워드',        val('fKeywords')],
+    ['모집 마감일',   val('fDeadline') || '-'],
     ['대상 단계',     val('fStage') || '전체'],
     ['검색 지역',     val('fRegion')],
     ['챌린지 URL',    val('challengeUrl')],
